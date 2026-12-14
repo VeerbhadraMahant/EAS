@@ -16,6 +16,7 @@ class SessionState(str, enum.Enum):
     submitted = "submitted"
     graded = "graded"
     reported = "reported"
+    voided = "voided"
 
 
 class SessionPartState(str, enum.Enum):
@@ -32,6 +33,9 @@ class ExamSession(Base, UUIDPk, CreatedAt):
 
     test_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("test.id"), nullable=False
+    )
+    institute_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("institute.id"), nullable=False
     )
     student_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("student.id"), nullable=False

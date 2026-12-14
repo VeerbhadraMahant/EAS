@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -65,3 +66,19 @@ class Student(Base, UUIDPk, CreatedAt):
     name: Mapped[str] = mapped_column(String, nullable=False)
     username: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class AuthToken(Base, UUIDPk, CreatedAt):
+    """Opaque bearer token; only its sha256 is stored. principal_id points at
+    student.id or admin_user.id depending on principal_kind (no FK, polymorphic)."""
+
+    __tablename__ = "auth_token"
+
+    token_sha256: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    principal_kind: Mapped[str] = mapped_column(String, nullable=False)  # 'student' | 'teacher'
+    principal_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    institute_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("institute.id"), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

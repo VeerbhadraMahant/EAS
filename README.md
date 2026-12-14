@@ -55,11 +55,14 @@ docker compose up -d
 cd backend
 uv sync
 uv run alembic upgrade head
-uv run python scripts/seed_jee_demo.py
+uv run python scripts/seed_demo.py       # teacher@demo.in / student1..5, password demo1234
 uv run uvicorn app.main:app --reload      # http://localhost:8000/health
 
 # worker (grades submitted tests) — separate terminal
 cd backend && uv run python -m app.worker
+
+# tests (real Postgres database "eas_test", created on demand)
+cd backend && uv run pytest
 
 # frontend — separate terminal
 cd frontend && npm install && npm run dev  # http://localhost:5173
