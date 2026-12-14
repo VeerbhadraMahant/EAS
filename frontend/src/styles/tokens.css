@@ -1,0 +1,57 @@
+/* Design tokens. Source: refero-design.md, adapted for an app (denser body sizes). */
+:root {
+  /* Colour */
+  --ink: #0d0129;
+  --ink-soft: #4a4260; /* secondary text, 8.9:1 on cream */
+  --butter: #fae59b;
+  --butter-deep: #f3d56a; /* hover on butter */
+  --teal: #19615c;
+  --cream: #fffcf7;
+  --white: #ffffff;
+  --sunk: #f6f0e3; /* row hover, skeleton, quiet fills */
+  --shadow-black: #000000;
+
+  /* Status (text on tint, all AA) */
+  --ok: #14574f;
+  --ok-tint: #dff0ec;
+  --bad: #9c1c2b;
+  --bad-tint: #fbe6e8;
+  --warn-tint: var(--butter);
+
+  /* Type */
+  --font-sans: 'General Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --text-meta: 13px;
+  --text-body: 15px;
+  --text-lead: 18px;
+  --text-h3: 20px;
+  --text-h2: 28px;
+  --text-h1: 40px;
+  --text-display: clamp(40px, 6vw, 64px);
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 64px;
+  --space-9: 96px;
+
+  /* Layout */
+  --page-max: 1200px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --topbar-h: 56px;
+
+  /* Shape and elevation: radius is always 0, the only shadow is the sticker offset */
+  --border: 1px solid var(--ink);
+  --sticker: 3px 3px 0 var(--shadow-black);
+  --sticker-pressed: 1px 1px 0 var(--shadow-black);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-fast: 150ms;
+  --dur: 200ms;
+}
