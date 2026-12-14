@@ -43,7 +43,14 @@ export interface StudentTest {
   window_close: string
   total_questions: number
   total_marks: number
-  parts: { ordinal: number; title: string; duration_seconds: number; subjects: string[] }[]
+  parts: {
+    ordinal: number
+    title: string
+    duration_seconds: number
+    lock_on_exit: boolean
+    question_count: number
+    subjects: { name: string; marks_correct: number; marks_wrong: number }[]
+  }[]
   session: null | { id: string; state: SessionStatus }
 }
 

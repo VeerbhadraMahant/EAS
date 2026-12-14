@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.common import utcnow
 from app.models.events import Event
-from app.models.jobs import Job
+from app.models.jobs import Job, JobState
 from app.models.question_bank import QuestionOption
 from app.models.sessions import (
     ExamSession,
@@ -23,6 +23,7 @@ from app.models.sessions import (
 from app.models.tests import ExamPattern, Test, TestPart, TestQuestion
 
 SERVER = "server"
+GRADE_DELAY = timedelta(seconds=45)
 LIVE = (SessionState.assigned, SessionState.in_progress)
 
 
@@ -47,6 +48,18 @@ def add_server_event(db: Session, session_id, type_: str, payload: dict, part_id
         )
         .on_conflict_do_nothing()
     )
+
+
+def enqueue_regrade(db: Session, session: ExamSession) -> None:
+    """Late answers landed on a sealed session: queue a re-grade (new Report version) unless one is pending."""
+    pending = db.execute(
+        select(Job.id).where(
+            Job.type == "grade_session", Job.state == JobState.pending,
+            Job.payload["session_id"].as_string() == str(session.id),
+        ).limit(1)
+    ).first()
+    if pending is None:
+        db.add(Job(type="grade_session", payload={"session_id": str(session.id)}, run_after=utcnow()))
 
 
 def options_by_question(db: Session, question_ids) -> dict:
@@ -93,7 +106,8 @@ def submit_part(db: Session, session: ExamSession, rows, sp: SessionPart, now: d
         session.state = SessionState.submitted
         session.submitted_at = now
         # same transaction as the state change, so a submitted session always has a job
-        db.add(Job(type="grade_session", payload={"session_id": str(session.id)}, run_after=now))
+        # 45s delay lets an offline outbox flush its last answers before grading
+        db.add(Job(type="grade_session", payload={"session_id": str(session.id)}, run_after=now + GRADE_DELAY))
 
 
 def settle(db: Session, session: ExamSession) -> list[tuple[SessionPart, TestPart]]:
@@ -102,7 +116,7 @@ def settle(db: Session, session: ExamSession) -> list[tuple[SessionPart, TestPar
     now = utcnow()
     if session.state in LIVE:
         for sp, _ in rows:
-            if sp.state == SessionPartState.active and remaining(sp, now) == 0:
+            if sp.state == SessionPartState.active and now >= deadline(sp):
                 submit_part(db, session, rows, sp, now, auto=True)
     return rows
 

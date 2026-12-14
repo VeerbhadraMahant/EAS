@@ -12,10 +12,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.auth import hash_password
 from app.db import get_session
+from app.db_partitions import create_partition_statements
 from app.grading import grade_session
 from app.models.common import utcnow
 from app.models.events import Event
@@ -178,10 +179,14 @@ def synthesize_sitting(db, student, test, script: str) -> None:
             events += [answer(right), answer(wrong, right)]
         events.append(("question_left", qid))
     events.append(("part_submitted", {}))
+    for ts in (start, start + timedelta(seconds=(len(events) + 1) * 45)):  # past months need a partition
+        for stmt in create_partition_statements(ts.year, ts.month):
+            db.execute(text(stmt))
     for seq, (type_, payload) in enumerate(events, start=1):
         db.add(Event(
             session_id=session.id, client_instance_id="seed", client_seq=seq, part_id=part.id, type=type_,
-            client_ts=start + timedelta(seconds=seq * 45), server_received_ts=utcnow(), payload=payload,
+            client_ts=start + timedelta(seconds=seq * 30), server_received_ts=start + timedelta(seconds=seq * 30),
+            payload=payload,
         ))
     db.flush()
     grade_session(db, Job(type="grade_session", payload={"session_id": str(session.id)}, run_after=utcnow()))

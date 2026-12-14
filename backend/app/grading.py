@@ -10,7 +10,7 @@ nearest integer against correct_value. Marks come from test_question only.
 import math
 import uuid
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 
@@ -25,6 +25,9 @@ from app.models.tenancy import Student
 from app.models.tests import ExamPattern, Test, TestPart, TestQuestion
 
 GRADED = (SessionState.graded, SessionState.reported)
+ANSWER_EVENTS = {"option_selected", "option_changed", "numeric_entered", "answer_cleared", "answer_selected"}
+CLOCK_SKEW = timedelta(seconds=60)
+FLUSH_WINDOW = timedelta(minutes=30)
 
 
 def flag_of(type_: str, payload: dict) -> tuple[str, str] | None:
@@ -55,7 +58,7 @@ def grade_session(db, job: Job) -> None:
     session_id = uuid.UUID(str(job.payload["session_id"]))
     session = db.get(ExamSession, session_id)
     if session is None or session.state == SessionState.voided:
-        raise ValueError(f"cannot grade session {session_id}")
+        return  # reset by a teacher after the job was queued
     test = db.get(Test, session.test_id)
     pattern = db.get(ExamPattern, test.exam_pattern_id)
     negative = bool(pattern.marking_rules.get("negative_marking"))
@@ -70,8 +73,16 @@ def grade_session(db, job: Job) -> None:
     events = db.execute(
         select(Event)
         .where(Event.session_id == session_id)
-        .order_by(Event.client_ts, Event.server_received_ts, Event.client_seq)
+        .order_by(Event.server_received_ts, Event.client_seq)  # never the client clock
     ).scalars().all()
+    # An answer event is graded only if the answer was given in time (client_ts <= deadline + skew)
+    # and arrived within a flush window of the part closing. Late ones stay stored, never graded.
+    limits, dur_ms = {}, {}
+    for sp, tp in sitting.part_rows(db, session):
+        dur_ms[tp.id] = (sp.base_duration_seconds + sp.granted_extra_seconds) * 1000
+        if sp.server_started_at and sp.submitted_at:
+            limits[tp.id] = (sitting.deadline(sp) + CLOCK_SKEW, sp.submitted_at + FLUSH_WINDOW)
+    part_of = {str(q.id): tp.id for _, tp, q in items}
 
     # --- replay -----------------------------------------------------------
     selected: dict[str, int | None] = {}
@@ -85,11 +96,23 @@ def grade_session(db, job: Job) -> None:
     def close_view(at: datetime) -> None:
         nonlocal open_view
         if open_view is not None:
-            dwell[open_view[0]] += max(0, int((at - open_view[1]).total_seconds() * 1000))
+            cap = dur_ms.get(part_of.get(open_view[0]), 10**9)  # no view outlasts its part
+            dwell[open_view[0]] += min(cap, max(0, int((at - open_view[1]).total_seconds() * 1000)))
             open_view = None
+
+    instance, last_ts = None, None
 
     for ev in events:
         p, qid = ev.payload, ev.payload.get("question_id")
+        if ev.client_instance_id != sitting.SERVER:
+            # a new tab/instance or a resume means the old one stopped looking at its question
+            if last_ts is not None and (ev.client_instance_id != instance or ev.type == "resumed"):
+                close_view(last_ts)
+            instance, last_ts = ev.client_instance_id, ev.client_ts
+        if ev.type in ANSWER_EVENTS:
+            lim = limits.get(part_of.get(str(qid)))
+            if lim is not None and (ev.client_ts > lim[0] or ev.server_received_ts > lim[1]):
+                continue
         if ev.type == "option_selected":
             selected[qid] = p.get("option")
         elif ev.type == "answer_selected":

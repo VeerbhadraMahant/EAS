@@ -34,6 +34,9 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(digest.hex(), hash_hex)
 
 
+DUMMY_HASH = hash_password("dummy")  # verified against when the user is unknown, so timing does not leak it
+
+
 def _sha(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 

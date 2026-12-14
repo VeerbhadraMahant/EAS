@@ -49,7 +49,7 @@ Student endpoints require a student token, teacher endpoints a teacher (admin_us
 | GET | /sessions/{id}/review | Review (403 until graded/reported) |
 | GET | /student/progress | Progress |
 
-`StudentTest = {id, title, pattern_name, window_open, window_close, total_questions, total_marks, parts: [{ordinal, title, duration_seconds, subjects: string[]}], session: null | {id, state}}`
+`StudentTest = {id, title, pattern_name, window_open, window_close, total_questions, total_marks, parts: [{ordinal, title, duration_seconds, lock_on_exit, question_count, subjects: [{name, marks_correct, marks_wrong}]}], session: null | {id, state}}`
 
 `SessionState = {session_id, test_id, test_title, pattern_name, state: "assigned"|"in_progress"|"submitted"|"graded"|"reported", current_part_ordinal, lease_valid: bool, server_time, parts: PartState[]}`
 `PartState = {ordinal, part_id, title, state: "pending"|"active"|"submitted"|"locked", duration_seconds, remaining_seconds: number|null, lock_on_exit, subjects: string[], question_count}`

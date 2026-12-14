@@ -188,7 +188,7 @@ class StudentIn(BaseModel):
     name: str = Field(min_length=1)
     roll_number: str = Field(min_length=1)
     username: str = Field(min_length=1)
-    password: str = Field(min_length=4)
+    password: str = Field(min_length=8)
     batch_id: uuid.UUID
 
 
@@ -219,7 +219,7 @@ def create_student(body: StudentIn, teacher: AdminUser = Depends(current_teacher
     if body.batch_id not in names:
         raise HTTPException(404, "no such batch")
     if db.execute(select(Student.id).where(Student.username == body.username)).first():
-        raise HTTPException(409, "username already taken")
+        raise HTTPException(409, "could not create student")
     s = Student(
         institute_id=teacher.institute_id, batch_id=body.batch_id, roll_number=body.roll_number,
         name=body.name, username=body.username, password_hash=hash_password(body.password),
@@ -469,6 +469,12 @@ def monitor(test_id: uuid.UUID, teacher: AdminUser = Depends(current_teacher), d
         .order_by(ExamSession.created_at)
     ).scalars():
         latest[s.student_id] = s
+    for s in db.execute(  # expired parts auto-submit even if the student's browser is gone
+        select(ExamSession).where(ExamSession.id.in_([s.id for s in latest.values()]), ExamSession.state.in_(sitting.LIVE))
+        .with_for_update()
+    ).scalars():
+        sitting.settle(db, s)
+    db.commit()
     ids = [s.id for s in latest.values()]
     seen = dict(
         db.execute(

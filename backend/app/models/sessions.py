@@ -2,7 +2,8 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String
+from sqlalchemy import text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -30,6 +31,10 @@ class SessionPartState(str, enum.Enum):
 
 class ExamSession(Base, UUIDPk, CreatedAt):
     __tablename__ = "session"
+    __table_args__ = (
+        Index("uq_session_live_per_student_test", "student_id", "test_id", unique=True,
+              postgresql_where=text("state <> 'voided'")),
+    )
 
     test_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("test.id"), nullable=False

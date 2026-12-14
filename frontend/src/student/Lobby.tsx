@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
-import { api, type SessionState } from '../lib/api'
-import { getMeta } from '../db'
+import { useState } from 'react'
+import { api } from '../lib/api'
 import { Link, navigate } from '../lib/router'
 import { PageHeader } from '../components/PageHeader'
 import { Stat } from '../components/Stat'
@@ -14,30 +13,9 @@ const DONE = ['submitted', 'graded', 'reported']
 export function Lobby({ testId }: { testId: string }) {
   const tests = useFetch(() => api.student.tests(), 'tests')
   const test = tests.data?.tests.find((t) => t.id === testId)
-  const sessionId = test?.session?.id
   const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  // Marking scheme and per-part question counts exist only once a session does (they come from its state and cached bundle).
-  const [state, setState] = useState<SessionState | null>(null)
-  const [marking, setMarking] = useState<{ subject: string; correct: number; wrong: number }[]>([])
-
-  useEffect(() => {
-    if (!sessionId) return
-    let stale = false
-    api.sessions.state(sessionId).then((s) => !stale && setState(s), () => {})
-    void getMeta(sessionId).then((m) => {
-      if (stale || !m) return
-      const seen = new Map<string, { subject: string; correct: number; wrong: number }>()
-      for (const b of Object.values(m.bundles))
-        for (const q of b.questions) seen.set(q.subject, { subject: q.subject, correct: q.marks_correct, wrong: Math.abs(q.marks_wrong) })
-      setMarking([...seen.values()])
-    })
-    return () => {
-      stale = true
-    }
-  }, [sessionId])
-
   if (tests.loading && !tests.data)
     return (
       <div className="stack" role="status" aria-busy="true" aria-label="Loading test">
@@ -60,14 +38,7 @@ export function Lobby({ testId }: { testId: string }) {
   const closed = now > Date.parse(test.window_close) && !test.session
   const resuming = test.session?.state === 'in_progress'
   const total = test.parts.reduce((n, p) => n + p.duration_seconds, 0)
-  const qCount = (ord: number) => state?.parts.find((p) => p.ordinal === ord)?.question_count
-  // lock_on_exit only arrives with a session. Before that, say what the contract guarantees.
-  const lockRule = (ord: number) => {
-    const hasNext = test.parts.some((x) => x.ordinal > ord)
-    const sp = state?.parts.find((p) => p.ordinal === ord)
-    if (sp) return lockRuleText(sp, hasNext)
-    return hasNext ? 'Part ' + ord + ' is submitted before Part ' + (ord + 1) + ' starts' : 'Submitting ends the test'
-  }
+  const marking = [...new Map(test.parts.flatMap((p) => p.subjects).map((s) => [s.name, s])).values()]
 
   const start = async () => {
     setBusy(true)
@@ -100,7 +71,7 @@ export function Lobby({ testId }: { testId: string }) {
               <tr>
                 <th>Part</th>
                 <th>Subjects</th>
-                {state && <th className="num">Questions</th>}
+                <th className="num">Questions</th>
                 <th className="num">Duration</th>
                 <th>Lock rule</th>
               </tr>
@@ -111,10 +82,10 @@ export function Lobby({ testId }: { testId: string }) {
                   <td>
                     {p.ordinal}. {p.title}
                   </td>
-                  <td>{p.subjects.join(', ')}</td>
-                  {state && <td className="num">{qCount(p.ordinal) ?? ''}</td>}
+                  <td>{p.subjects.map((s) => s.name).join(', ')}</td>
+                  <td className="num">{p.question_count}</td>
                   <td className="num">{fmtMinutes(p.duration_seconds)}</td>
-                  <td>{lockRule(p.ordinal)}</td>
+                  <td>{lockRuleText(p, test.parts.some((x) => x.ordinal > p.ordinal))}</td>
                 </tr>
               ))}
             </tbody>
@@ -137,10 +108,10 @@ export function Lobby({ testId }: { testId: string }) {
               </thead>
               <tbody>
                 {marking.map((m) => (
-                  <tr key={m.subject}>
-                    <td>{m.subject}</td>
-                    <td className="num">+{fmtNum(m.correct)}</td>
-                    <td className="num">{m.wrong ? '-' + fmtNum(m.wrong) : '0'}</td>
+                  <tr key={m.name}>
+                    <td>{m.name}</td>
+                    <td className="num">+{fmtNum(m.marks_correct)}</td>
+                    <td className="num">{m.marks_wrong ? '-' + fmtNum(Math.abs(m.marks_wrong)) : '0'}</td>
                     <td className="num">0</td>
                   </tr>
                 ))}

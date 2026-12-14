@@ -1,13 +1,15 @@
 import json
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.db import get_session
 from app.models.common import utcnow
 from app.models.events import Event
-from app.models.jobs import Job
-from app.models.sessions import SessionPart
+from app.models.jobs import Job, JobState
+from app.models.sessions import ExamSession, SessionPart
 from conftest import iso, run_grading
 
 KEY_FIELDS = ("correct_option", "correct_value", "solution_text")
@@ -197,6 +199,121 @@ def test_jee_replay_negative_marking_and_numeric(api, teacher, student, make_tes
     assert [q["outcome"] for q in review][6:] == ["correct", "incorrect", "unattempted"]
 
 
+def test_late_answer_events_are_stored_but_graded_only_in_window(api, teacher, student, make_test):
+    tid = make_test("jee")
+    sit = Sitting(api, student(4), tid)
+    sit.start(1)
+    qs = keyed(tid, teacher, api, sit.bundle(1))
+    pick = lambda q: ("option_selected", {"question_id": q["question_id"], "option": q["_right"]})
+    sit.sync([pick(qs[0])])
+    sit.submit(1)
+    seqs = []
+    for q in qs[1:5]:  # q1 on time; q2 offline flush 10 min later; q3 flush 31 min later; q4 answered after the deadline
+        sit.sync([pick(q)])
+        seqs.append(sit.seq)
+    later = lambda s: utcnow() + timedelta(seconds=s)
+    with get_session() as db:
+        for seq, vals in ((seqs[1], {"server_received_ts": later(600)}), (seqs[2], {"server_received_ts": later(31 * 60)}),
+                          (seqs[3], {"client_ts": later(25 * 60)})):
+            db.execute(update(Event).where(Event.session_id == sit.sid, Event.client_seq == seq).values(**vals))
+        db.commit()
+    run_grading(sit.sid)
+    rep = api.call("GET", f"/sessions/{sit.sid}/report", token=sit.tok)[1]
+    assert rep["correct"] == 3 and rep["total_marks"] == 12.0
+    with get_session() as db:
+        assert db.execute(select(func.count()).select_from(Event).where(
+            Event.session_id == sit.sid, Event.type == "option_selected")).scalar_one() == 5
+
+
+def test_late_sync_on_graded_session_queues_one_regrade(api, teacher, student, make_test):
+    tid = make_test("jee")
+    sit = Sitting(api, student(3), tid)
+    sit.start(1)
+    q = keyed(tid, teacher, api, sit.bundle(1))[0]
+    sit.submit(1)
+    with get_session() as db:
+        job = db.execute(select(Job).where(Job.payload["session_id"].as_string() == sit.sid)).scalars().one()
+        assert job.run_after > utcnow() + timedelta(seconds=30)  # grading waits for the outbox flush
+    run_grading(sit.sid)
+    ev = ("option_selected", {"question_id": q["question_id"], "option": q["_right"]})
+    sit.sync([ev]); sit.sync([("question_left", {"question_id": q["question_id"]})])
+    sit.sync([("option_changed", {"question_id": q["question_id"], "from": q["_right"], "to": q["_right"]})])
+    with get_session() as db:
+        pending = [j for j in db.execute(select(Job).where(Job.state == JobState.pending)).scalars()
+                   if j.payload["session_id"] == sit.sid]
+        assert len(pending) == 1
+    # events naming a foreign part are dropped, others kept
+    bad = {"client_seq": 99, "part_id": "00000000-0000-0000-0000-000000000001", "type": "window_blurred", "client_ts": iso(), "payload": {}}
+    ok = {"client_seq": 100, "part_id": None, "type": "window_focused", "client_ts": iso(), "payload": {}}
+    assert api.call("POST", f"/sessions/{sit.sid}/sync", {"client_instance_id": "inst-A", "events": [bad, ok]}, sit.tok)[1]["accepted"] == 1
+
+
+def test_worker_sweeps_expired_retries_and_reclaims(api, student, make_test):
+    from app import worker
+    sit = Sitting(api, student(2), make_test("jee"))
+    sit.start(1)
+    with get_session() as db:
+        db.execute(update(SessionPart).where(SessionPart.session_id == sit.sid).values(
+            server_started_at=utcnow() - timedelta(hours=2)))
+        db.commit()
+    assert worker.sweep_expired() >= 1  # the browser is gone, the clock still runs out
+    assert api.call("GET", f"/sessions/{sit.sid}/state", token=sit.tok)[1]["state"] == "submitted"
+
+    with get_session() as db:  # a failing job is retried with backoff, then parked as failed
+        db.add(Job(type="no_such_type", payload={"session_id": "none"}, run_after=utcnow() - timedelta(days=1)))
+        db.add(Job(type="grade_session", payload={"session_id": "00000000-0000-0000-0000-00000000dead"},
+                   run_after=utcnow() - timedelta(days=2)))
+        db.commit()
+    while worker.run_once():
+        pass
+    with get_session() as db:
+        by_type = {j.type: j for j in db.execute(select(Job).where(Job.type.in_(["no_such_type"]))).scalars()}
+        assert by_type["no_such_type"].state.value == "failed" and "no handler" in by_type["no_such_type"].last_error
+        stuck = Job(type="grade_session", payload={"session_id": "x"}, state=JobState.running, attempts=1,
+                    run_after=utcnow(), locked_at=utcnow() - timedelta(minutes=11))
+        db.add(stuck)
+        db.commit()
+        worker.reclaim_stuck()
+        db.refresh(stuck)
+        assert stuck.state == JobState.pending
+def test_dwell_closes_when_a_new_instance_resumes(api, teacher, student, make_test):
+    tid = make_test("jee")
+    sit = Sitting(api, student(5), tid)
+    sit.start(1)
+    q0 = sit.bundle(1)[0]["question_id"]
+    sit.sync([("question_viewed", {"question_id": q0}), ("window_focused", {})])  # client_ts +1s, +2s
+    other = Sitting.__new__(Sitting)
+    other.api, other.tok, other.instance, other.seq, other.sid = api, sit.tok, "inst-B", 0, sit.sid
+    other.sync([("resumed", {"reason": "reload"})])
+    sit.submit(1)
+    run_grading(sit.sid)
+    rep = api.call("GET", f"/sessions/{sit.sid}/report", token=sit.tok)[1]
+    assert sum(s["time_ms"] for s in rep["by_subject"]) == 1000  # view ended at A's last event
+
+
+def test_start_after_window_close_only_resumes(api, student, make_test):
+    from app.models.tests import Test
+    tid = make_test("jee")
+    started, fresh = Sitting(api, student(2), tid), Sitting(api, student(3), tid)
+    started.start(1)
+    with get_session() as db:
+        db.execute(update(Test).where(Test.id == tid).values(window_close=utcnow() - timedelta(minutes=1)))
+        db.commit()
+    assert started.start(1)["parts"][0]["state"] == "active"  # resume
+    assert api.call("POST", f"/sessions/{fresh.sid}/parts/1/start", {}, fresh.tok)[0] == 409
+
+
+def test_one_live_session_per_student_and_test(api, student, make_test):
+    tid = make_test("jee")
+    first, _ = open_session(api, student(5), tid)
+    assert open_session(api, student(5), tid)[0] == first
+    with get_session() as db:
+        sess = db.get(ExamSession, first)
+        db.add(ExamSession(test_id=sess.test_id, student_id=sess.student_id, institute_id=sess.institute_id))
+        with pytest.raises(IntegrityError):
+            db.flush()
+
+
 def test_cet_replay_no_negative_and_two_mark_maths(api, teacher, student, make_test):
     tid = make_test("cet")
     sit = Sitting(api, student(5), tid)
@@ -287,5 +404,9 @@ def test_teacher_views_and_authoring(api, teacher, student):
     listed = api.call("GET", "/student/tests", token=student(3))[1]["tests"]
     mine = next(x for x in listed if x["id"] == t["id"])
     assert mine["total_marks"] == 3.0 and mine["session"] is None
-    dup = {"name": "X", "roll_number": "9", "username": "student1", "password": "abcd", "batch_id": batch["id"]}
-    assert api.call("POST", "/teacher/students", dup, teacher)[0] == 409
+    p1, p2 = mine["parts"]
+    assert (p1["lock_on_exit"], p1["question_count"], p2["question_count"]) == (True, 1, 1)
+    assert p2["subjects"] == [{"name": "Mathematics", "marks_correct": 2, "marks_wrong": 0}]
+    dup = {"name": "X", "roll_number": "9", "username": "student1", "password": "abcd1234", "batch_id": batch["id"]}
+    assert api.call("POST", "/teacher/students", dup, teacher) == (409, {"detail": "could not create student"})
+    assert api.call("POST", "/teacher/students", {**dup, "password": "short"}, teacher)[0] == 422

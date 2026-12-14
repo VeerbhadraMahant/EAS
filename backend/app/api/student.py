@@ -4,10 +4,11 @@ nothing here may return a correct answer or solution before grading."""
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import grading, sitting
@@ -30,6 +31,7 @@ CLIENT_EVENT_TYPES = {
     "visibility_changed", "fullscreen_changed", "window_blurred", "window_focused",
     "connection_state_changed", "client_error", "answer_selected",  # answer_selected: legacy
 }
+MAX_SYNC_BYTES = 256 * 1024
 NOT_FOUND_SESSION = HTTPException(404, "no such session")
 
 
@@ -86,7 +88,11 @@ def list_tests(student: Student = Depends(current_student), db: Session = Depend
             .join(TestPart, TestQuestion.test_part_id == TestPart.id)
             .where(TestPart.test_id == t.id)
         ).one()
-        parts = db.execute(select(TestPart).where(TestPart.test_id == t.id).order_by(TestPart.ordinal)).scalars()
+        parts = db.execute(select(TestPart).where(TestPart.test_id == t.id).order_by(TestPart.ordinal)).scalars().all()
+        counts = dict(db.execute(
+            select(TestQuestion.test_part_id, func.count())
+            .where(TestQuestion.test_part_id.in_([p.id for p in parts])).group_by(TestQuestion.test_part_id)
+        ).all())
         session = db.execute(
             select(ExamSession)
             .where(
@@ -103,7 +109,9 @@ def list_tests(student: Student = Depends(current_student), db: Session = Depend
             "total_questions": totals[0], "total_marks": float(totals[1]),
             "parts": [
                 {"ordinal": p.ordinal, "title": p.title, "duration_seconds": p.duration_seconds,
-                 "subjects": [s["name"] for s in defs[p.ordinal]["subjects"]]}
+                 "lock_on_exit": p.lock_on_exit, "question_count": counts.get(p.id, 0),
+                 "subjects": [{"name": s["name"], "marks_correct": s["marks_correct"], "marks_wrong": s["marks_wrong"]}
+                              for s in defs[p.ordinal]["subjects"]]}
                 for p in parts
             ],
             "session": {"id": session.id, "state": session.state.value} if session else None,
@@ -129,12 +137,22 @@ def open_session(
         now = utcnow()
         if test.state != TestState.published or not (test.window_open <= now <= test.window_close):
             raise HTTPException(409, "test is not open")
-        session = ExamSession(test_id=test.id, student_id=student.id, institute_id=student.institute_id)
-        db.add(session)
-        db.flush()
-        for tp in db.execute(select(TestPart).where(TestPart.test_id == test.id)).scalars():
-            db.add(SessionPart(session_id=session.id, test_part_id=tp.id, base_duration_seconds=tp.duration_seconds))
-        db.flush()
+        try:
+            with db.begin_nested():  # savepoint: a concurrent create trips the partial unique index
+                session = ExamSession(test_id=test.id, student_id=student.id, institute_id=student.institute_id)
+                db.add(session)
+                db.flush()
+                for tp in db.execute(select(TestPart).where(TestPart.test_id == test.id)).scalars():
+                    db.add(SessionPart(session_id=session.id, test_part_id=tp.id, base_duration_seconds=tp.duration_seconds))
+                db.flush()
+        except IntegrityError:
+            session = db.execute(
+                select(ExamSession).where(
+                    ExamSession.test_id == test.id,
+                    ExamSession.student_id == student.id,
+                    ExamSession.state != SessionState.voided,
+                )
+            ).scalars().one()
     rows = sitting.settle(db, session)
     state = sitting.session_state(db, session, rows)
     db.commit()
@@ -211,6 +229,12 @@ def start_part(
         db.commit()
         raise HTTPException(403, blocker)
     sp = next(s for s, t in rows if t.ordinal == ordinal)
+    if (
+        sp.state == SessionPartState.pending
+        and all(s.state == SessionPartState.pending for s, _ in rows)
+        and utcnow() > db.get(Test, session.test_id).window_close
+    ):
+        raise HTTPException(409, "test is not open")  # only an already-started session may resume after close
     if sp.state == SessionPartState.pending:
         sp.state = SessionPartState.active
         sp.server_started_at = utcnow()
@@ -238,14 +262,23 @@ class SyncIn(BaseModel):
 
 @router.post("/sessions/{session_id}/sync")
 def sync(
-    session_id: uuid.UUID, body: SyncIn, student: Student = Depends(current_student), db: Session = Depends(get_db)
+    session_id: uuid.UUID,
+    body: SyncIn,
+    request: Request,
+    student: Student = Depends(current_student),
+    db: Session = Depends(get_db),
 ) -> dict:
+    if int(request.headers.get("content-length") or 0) > MAX_SYNC_BYTES:
+        raise HTTPException(413, "sync body too large")
     if body.client_instance_id == sitting.SERVER or any(e.type not in CLIENT_EVENT_TYPES for e in body.events):
         raise HTTPException(400, "unknown event type or reserved client_instance_id")
     session = load_session(db, student, session_id)
     sitting.touch_lease(db, session, body.client_instance_id, take_over=False)
     accepted = 0
-    if body.events:
+    # events naming a part that is not this session's are ignored; the rest are kept
+    own_parts = {tp.id for _, tp in sitting.part_rows(db, session)}
+    events = [e for e in body.events if e.part_id is None or e.part_id in own_parts]
+    if events:
         now = utcnow()
         result = db.execute(
             pg_insert(Event)
@@ -255,12 +288,17 @@ def sync(
                     "client_seq": e.client_seq, "part_id": e.part_id, "type": e.type,
                     "client_ts": e.client_ts, "server_received_ts": now, "payload": e.payload,
                 }
-                for e in body.events
+                for e in events
             ])
             .on_conflict_do_nothing()
-            .returning(Event.client_seq)
+            .returning(Event.type)
         )
-        accepted = len(result.all())
+        stored = result.scalars().all()
+        accepted = len(stored)
+        if session.state in (SessionState.submitted, SessionState.graded, SessionState.reported) and any(
+            t in grading.ANSWER_EVENTS for t in stored
+        ):
+            sitting.enqueue_regrade(db, session)
     acked = db.execute(
         select(func.max(Event.client_seq)).where(
             Event.session_id == session_id, Event.client_instance_id == body.client_instance_id

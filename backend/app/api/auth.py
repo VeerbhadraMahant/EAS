@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import current_token, issue_token, verify_password
+from app.auth import DUMMY_HASH, current_token, issue_token, verify_password
 from app.db import get_db
 from app.models.common import utcnow
 from app.models.tenancy import AdminUser, AuthToken, Batch, Institute, Student
@@ -41,7 +41,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)) -> dict:
         user = db.execute(select(Student).where(Student.username == body.username)).scalar_one_or_none()
     else:
         user = db.execute(select(AdminUser).where(AdminUser.email == body.username)).scalar_one_or_none()
-    if user is None or not verify_password(body.password, user.password_hash):
+    if not verify_password(body.password, user.password_hash if user else DUMMY_HASH) or user is None:
         raise HTTPException(401, "wrong username or password")
     token = issue_token(db, body.role, user.id, user.institute_id)
     db.commit()
