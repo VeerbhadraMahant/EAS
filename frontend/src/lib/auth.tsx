@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type Role, type User } from './api'
-import { clearToken, getToken, setToken } from './http'
+import { ApiError, clearToken, getToken, setToken, USER_KEY } from './http'
 
 interface AuthValue {
   user: User | null
@@ -19,8 +19,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!getToken()) return
     api.auth
       .me()
-      .then(setUser)
-      .catch(() => clearToken())
+      .then((u) => {
+        localStorage.setItem(USER_KEY, JSON.stringify(u))
+        setUser(u)
+      })
+      .catch((e) => {
+        // Only a 401 ends the login (http.ts already cleared it). Offline or 5xx keeps the cached user.
+        if (e instanceof ApiError && e.status === 401) return
+        const cached = localStorage.getItem(USER_KEY)
+        if (cached) setUser(JSON.parse(cached) as User)
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -33,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (role: Role, username: string, password: string) => {
     const res = await api.auth.login(role, username, password)
     setToken(res.token)
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user))
     setUser(res.user)
   }, [])
 

@@ -3,11 +3,11 @@ import type { BundleQuestion } from '../../lib/api'
 import { CloseIcon } from '../../icons'
 import { keyFromEvent, keypadApply } from './logic'
 
-export function QuestionBody({ q }: { q: BundleQuestion }) {
+export function QuestionBody({ q, images }: { q: BundleQuestion; images: Record<string, string> }) {
   return (
     <div className="q-text">
       {q.text && <p style={{ whiteSpace: 'pre-wrap', maxWidth: 'none' }}>{q.text}</p>}
-      {q.image_url && <img className="q-img" src={q.image_url} alt={'Figure for question ' + q.ordinal} />}
+      {q.image_url && <img className="q-img" src={images[q.image_url] ?? q.image_url} alt={'Figure for question ' + q.ordinal} />}
     </div>
   )
 }

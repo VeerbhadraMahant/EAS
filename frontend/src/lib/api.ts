@@ -341,6 +341,7 @@ export interface TestResults {
     accuracy: number
     attempt_rate: number
     correct_option: number | null
+    correct_value: number | null
     most_common_wrong: number | null
   }[]
 }

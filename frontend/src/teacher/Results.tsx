@@ -48,7 +48,7 @@ export function Results({ id }: { id: string }) {
                     <td className="t-excerpt">{excerpt(q.text, 90)}</td>
                     <td className="num">{fmtRatio(q.accuracy)}</td>
                     <td className="num">{fmtRatio(q.attempt_rate)}</td>
-                    <td className="num">{optionLetter(q.correct_option)}</td>
+                    <td className="num">{q.correct_option != null ? optionLetter(q.correct_option) : (q.correct_value ?? '-')}</td>
                     <td className="num">{optionLetter(q.most_common_wrong)}</td>
                   </tr>
                 ))}

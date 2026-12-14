@@ -105,7 +105,7 @@ function QuestionCard({ q }: { q: ReviewQuestion }) {
             const right = q.correct_option === o.ordinal
             return (
               <li key={o.ordinal} className={'rv-opt' + (right ? ' rv-opt-correct' : yours ? ' rv-opt-wrong' : '')}>
-                <span className="mono">{o.ordinal}</span>
+                <span className="mono">{String.fromCharCode(65 + o.ordinal)}</span>
                 <span className="rv-opt-text">{o.text}</span>
                 <span className="rv-tags">
                   {yours && <strong>Your answer</strong>}

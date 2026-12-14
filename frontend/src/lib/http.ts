@@ -2,7 +2,12 @@ const TOKEN_KEY = 'eas_token'
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
 export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token)
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
+export const clearToken = () => {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+}
+// Last known user, so an offline refresh mid-exam can still mount the app.
+export const USER_KEY = 'eas_user'
 
 export class ApiError extends Error {
   status: number

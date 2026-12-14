@@ -90,6 +90,16 @@ Strategy notes branch on `negative_marking` data, not on pattern name: with nega
 `Progress = {tests: [{session_id, test_title, pattern_name, taken_at, total_marks, max_marks, accuracy}], by_subject: [{subject, attempts, correct, accuracy, sample_tests}], note}`
 Every claim states its sample size (`sample_tests`); `note` says e.g. "Based on 2 tests. Patterns firm up after 4."
 
+## Sitting rules added after the first end-to-end run
+
+- Grading: events are replayed in (server_received_ts, client_seq) order, never client_ts. An answer event counts only if its client_ts <= part deadline + 60s and it arrived <= 30 min after the part was submitted. Later ones stay stored, never graded.
+- `grade_session` is queued with run_after = now + 45s on the final submit. A sync that stores answer events for an already submitted/graded/reported session queues a re-grade (new Report version) unless one is pending.
+- /sync ignores events whose part_id is not one of the session's parts (the rest are kept) and rejects bodies over 256 KB with 413.
+- /parts/{ord}/start for a part of a session that has not started any part is 409 after test.window_close; a started session may continue.
+- Sync responses 409 `session_voided` mean the teacher reset the attempt; the client stops and shows a terminal screen.
+- The worker sweeps sessions whose active part passed its deadline every poll (auto-submit, enqueue grading); the teacher monitor does the same lazily. Failed jobs retry up to 3 times with backoff; jobs stuck in running over 10 minutes are reclaimed.
+- New student passwords: at least 8 characters. Duplicate username: 409 `could not create student`.
+
 ## Teacher
 
 | Method | Path | Body | Returns |
@@ -113,7 +123,7 @@ Every claim states its sample size (`sample_tests`); `note` says e.g. "Based on 
 | GET | /teacher/tests/{id}/monitor | - | {test, sittings: [{session_id\|null, student_id, name, roll_number, batch_name, state ("not_started" if no session), current_part_ordinal, remaining_seconds, last_seen_at, flag_count, online (last event < 30s)}]} |
 | POST | /teacher/sessions/{id}/extra-time | {part_ordinal, seconds} | {ok} (records extra_time_granted event) |
 | POST | /teacher/sessions/{id}/reset | - | {ok} (old session -> state "voided", records session_reset event; student starts fresh) |
-| GET | /teacher/tests/{id}/results | - | {test, students: [{session_id, student_id, name, batch_name, total_marks, max_marks, accuracy, rank}], subjects: [{subject, avg_marks, max_marks}], items: [{test_question_id, ordinal, part_ordinal, subject, text, accuracy, attempt_rate, correct_option, most_common_wrong: number|null}] (sorted lowest accuracy first = "re-teach Monday")} |
+| GET | /teacher/tests/{id}/results | - | {test, students: [{session_id, student_id, name, batch_name, total_marks, max_marks, accuracy, rank}], subjects: [{subject, avg_marks, max_marks}], items: [{test_question_id, ordinal, part_ordinal, subject, text, accuracy, attempt_rate, correct_option, correct_value (numeric items), most_common_wrong: number|null}] (sorted lowest accuracy first = "re-teach Monday")} |
 | GET | /teacher/sessions/{id}/report | - | Report + {student_name} |
 
 `TestSummary = {id, title, pattern_name, state: "draft"|"published"|"archived", window_open, window_close, question_count, total_marks, assigned_batches: string[], submitted_count, assigned_count}`

@@ -106,6 +106,16 @@ function PlayerView({ engine }: { engine: Engine }) {
       return <Interstitial engine={engine} s={s} />
     case 'finished':
       return <Submitted sessionId={engine.sid} />
+    case 'voided':
+      return (
+        <div className="state-screen" role="alert">
+          <h2>Your attempt was reset</h2>
+          <p className="meta">Your teacher reset this attempt, so it can no longer be continued. Go back to your tests to start again.</p>
+          <Link className="btn" to="/tests">
+            Back to tests
+          </Link>
+        </div>
+      )
     case 'elsewhere':
       return (
         <div className="state-screen" role="alert">
@@ -126,7 +136,7 @@ function PlayerView({ engine }: { engine: Engine }) {
 function Interstitial({ engine, s }: { engine: Engine; s: Snap }) {
   const part = s.nextPart as PartState
   const parts = s.session?.parts ?? []
-  const done = parts.filter((p) => p.state === 'submitted' || p.state === 'locked')
+  const done = parts.filter((p) => p.state === 'submitted')
   const hasNext = parts.some((p) => p.ordinal > part.ordinal)
   return (
     <div className="player-screen">
@@ -325,7 +335,7 @@ function Running({ engine, s }: { engine: Engine; s: Snap }) {
                 +{fmtNum(q.marks_correct)} / {Math.abs(q.marks_wrong) > 0 ? '-' + fmtNum(Math.abs(q.marks_wrong)) : '0'}
               </span>
             </div>
-            <QuestionBody q={q} />
+            <QuestionBody q={q} images={s.images} />
             {q.answer_type === 'numeric' ? (
               <Keypad value={typeof a?.value === 'string' ? a.value : ''} onChange={(v) => void engine.setNumeric(v)} />
             ) : (
@@ -334,7 +344,7 @@ function Running({ engine, s }: { engine: Engine; s: Snap }) {
                 {q.options.map((o) => (
                   <label key={o.ordinal} className={'check opt' + (a?.value === o.ordinal ? ' opt-on' : '')}>
                     <input type="radio" name={'q-' + q.question_id} checked={a?.value === o.ordinal} onChange={() => void engine.select(o.ordinal)} />
-                    <span className="opt-n mono">{o.ordinal}</span>
+                    <span className="opt-n mono">{String.fromCharCode(65 + o.ordinal)}</span>
                     <span>{o.text}</span>
                   </label>
                 ))}

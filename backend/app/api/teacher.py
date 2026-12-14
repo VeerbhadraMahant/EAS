@@ -596,7 +596,7 @@ def results(test_id: uuid.UUID, teacher: AdminUser = Depends(current_teacher), d
             "test_question_id": tq.id, "ordinal": tq.ordinal, "part_ordinal": tp.ordinal, "subject": tq.subject,
             "text": q.text, "accuracy": sum(bool(r.is_correct) for r in rs) / n if n else 0.0,
             "attempt_rate": sum(r.is_correct is not None for r in rs) / n if n else 0.0,
-            "correct_option": q.correct_option, "most_common_wrong": wrong.most_common(1)[0][0] if wrong else None,
+            "correct_option": q.correct_option, "correct_value": q.correct_value, "most_common_wrong": wrong.most_common(1)[0][0] if wrong else None,
         })
     items.sort(key=lambda i: i["accuracy"])
     return {

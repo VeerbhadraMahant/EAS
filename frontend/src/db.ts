@@ -22,6 +22,11 @@ export interface OutboxEvent {
   payload: Record<string, unknown>
 }
 
+export interface CachedImage {
+  key: string // sessionId|url
+  blob: Blob
+}
+
 export interface SessionMeta {
   sessionId: string
   partOrdinal: number
@@ -35,6 +40,7 @@ class EasDB extends Dexie {
   answers!: Table<LocalAnswer, [string, string]>
   outbox!: Table<OutboxEvent, number>
   meta!: Table<SessionMeta, string>
+  images!: Table<CachedImage, string>
 
   constructor() {
     super('eas')
@@ -45,6 +51,7 @@ class EasDB extends Dexie {
       outbox: '++id, sessionId',
       meta: 'sessionId',
     })
+    this.version(3).stores({ images: 'key' })
   }
 }
 

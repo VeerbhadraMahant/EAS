@@ -45,37 +45,74 @@ docker-compose.yml   local Postgres (pgvector/pgvector:pg16) on :5432
 
 Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/),
 [uv](https://docs.astral.sh/uv/), and Node.js 20+. uv manages the Python 3.12
-interpreter itself.
+interpreter itself. Run each long-lived command in its own terminal.
+
+1. Postgres (pgvector), from the repo root. It listens on host port 5432; if
+   that port is taken, change the left side of `"5432:5432"` in
+   `docker-compose.yml` and use the same port in the URL below.
+
+   ```sh
+   docker compose up -d
+   ```
+
+2. Point the backend at it. The default (`postgresql+psycopg://eas:eas@localhost:5432/eas`)
+   matches the compose file; set `DATABASE_URL` only for another host or port.
+
+   ```sh
+   # bash / zsh
+   export DATABASE_URL=postgresql+psycopg://eas:eas@localhost:5432/eas
+   # PowerShell
+   $env:DATABASE_URL = "postgresql+psycopg://eas:eas@localhost:5432/eas"
+   ```
+
+3. Migrate and seed (idempotent; creates the institute, teacher, 5 students, JEE and CET demo tests, two graded past tests for student1):
+
+   ```sh
+   cd backend
+   uv sync
+   uv run alembic upgrade head
+   uv run python scripts/seed_demo.py
+   ```
+
+4. API (http://localhost:8000/health):
+
+   ```sh
+   cd backend && uv run uvicorn app.main:app --port 8000
+   ```
+
+5. Worker (grades submitted sittings, auto-submits expired parts, retries failed jobs). Grading starts about 45 seconds after the last part is submitted:
+
+   ```sh
+   cd backend && uv run python -m app.worker
+   ```
+
+6. Frontend (http://localhost:5173; Vite proxies `/api` to port 8000):
+
+   ```sh
+   cd frontend && npm install && npm run dev
+   ```
+
+Demo logins (password for all: `demo1234`):
+
+| Role | Username | Notes |
+|---|---|---|
+| Teacher | `teacher@demo.in` | pick "Teacher" on the sign-in screen |
+| Student | `student1` | Aarav Sharma, has two graded past tests |
+| Student | `student2` ... `student5` | fresh, no history |
+
+Checks:
 
 ```sh
-# from repo root — start Postgres
-docker compose up -d
-
-# backend: migrate, seed, serve
-cd backend
-uv sync
-uv run alembic upgrade head
-uv run python scripts/seed_demo.py       # teacher@demo.in / student1..5, password demo1234
-uv run uvicorn app.main:app --reload      # http://localhost:8000/health
-
-# worker (grades submitted tests) — separate terminal
-cd backend && uv run python -m app.worker
-
-# tests (real Postgres database "eas_test", created on demand)
-cd backend && uv run pytest
-
-# frontend — separate terminal
-cd frontend && npm install && npm run dev  # http://localhost:5173
+cd backend && uv run pytest              # needs Postgres; uses database "eas_test" (created on demand)
+cd frontend && npm run build && npm run lint
+cd frontend && node --experimental-strip-types src/student/exam/logic.check.ts
 ```
 
-`.env` at the repo root is created from `.env.example`; the defaults match
-`docker-compose.yml` and need no changes for local dev. R2 credentials are only
-needed at the ingestion / bundle-build step.
+To reset demo data: `docker compose exec postgres psql -U eas -d eas -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"`, then repeat step 3.
 
 ## Status
 
-Early build: schema and skeleton for all tables, migrations, a seed script, the
-health check, the worker polling loop, and a working demo player (JEE Main
-single-part content, multi-part mechanism implemented and tested). No auth,
-no real ingestion pipeline, no CET content seeded yet. See the internal setup
-notes for the current gap list.
+Teacher console (tests, editor, live monitor, results, students, reports) and
+student app (home, lobby, local-first player, report, review, progress) run
+against the FastAPI backend per `docs/api-contract.md`. No real ingestion
+pipeline yet; R2 is not wired.
