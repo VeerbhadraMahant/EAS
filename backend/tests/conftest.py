@@ -26,6 +26,8 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 
 import seed_demo  # noqa: E402
+
+DEMO_PASSWORD = seed_demo.PASSWORD
 from app.db import get_session  # noqa: E402
 from app.grading import grade_session  # noqa: E402
 from app.main import app  # noqa: E402
@@ -84,7 +86,7 @@ class Api:
         await app(scope, receive, send)
         return out["status"], (json.loads(out["body"]) if out["body"] else None)
 
-    def login(self, role, username, password="demo1234"):
+    def login(self, role, username, password=DEMO_PASSWORD):
         status, body = self.call("POST", "/auth/login", {"role": role, "username": username, "password": password})
         assert status == 200, body
         return body["token"]

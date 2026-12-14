@@ -1,4 +1,5 @@
 import json
+import secrets
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from app.db import get_session
 from app.models.common import utcnow
 from app.models.events import Event
 from app.models.jobs import Job, JobState
+from seed_demo import PASSWORD as DEMO_PASSWORD  # on sys.path via conftest
 from app.models.sessions import ExamSession, SessionPart
 from conftest import iso, run_grading
 
@@ -84,8 +86,8 @@ def keyed(test_id, teacher, api, ordinal_questions):
 
 def test_login_and_roles(api, teacher, student):
     s1 = student(1)
-    assert api.call("POST", "/auth/login", {"role": "student", "username": "student1", "password": "nope"})[0] == 401
-    assert api.call("POST", "/auth/login", {"role": "teacher", "username": "student1", "password": "demo1234"})[0] == 401
+    assert api.call("POST", "/auth/login", {"role": "student", "username": "student1", "password": secrets.token_urlsafe(9)})[0] == 401
+    assert api.call("POST", "/auth/login", {"role": "teacher", "username": "student1", "password": DEMO_PASSWORD})[0] == 401
     assert api.call("GET", "/auth/me")[0] == 401
     status, me = api.call("GET", "/auth/me", token=s1)
     assert (me["role"], me["batch_name"], me["institute_name"]) == ("student", "JEE-CET 2027 A", "Demo Institute")
@@ -407,6 +409,6 @@ def test_teacher_views_and_authoring(api, teacher, student):
     p1, p2 = mine["parts"]
     assert (p1["lock_on_exit"], p1["question_count"], p2["question_count"]) == (True, 1, 1)
     assert p2["subjects"] == [{"name": "Mathematics", "marks_correct": 2, "marks_wrong": 0}]
-    dup = {"name": "X", "roll_number": "9", "username": "student1", "password": "abcd1234", "batch_id": batch["id"]}
+    dup = {"name": "X", "roll_number": "9", "username": "student1", "password": secrets.token_urlsafe(9), "batch_id": batch["id"]}
     assert api.call("POST", "/teacher/students", dup, teacher) == (409, {"detail": "could not create student"})
-    assert api.call("POST", "/teacher/students", {**dup, "password": "short"}, teacher)[0] == 422
+    assert api.call("POST", "/teacher/students", {**dup, "password": secrets.token_urlsafe(3)[:5]}, teacher)[0] == 422
