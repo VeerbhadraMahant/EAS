@@ -34,9 +34,9 @@
 .topnav a[aria-current='page'] { border-bottom-color: var(--ink); font-weight: 600; }
 .topbar-user { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
 .topbar-user .name { font-weight: 500; }
-.menu-toggle { display: none; margin-left: auto; }
+.topbar .menu-toggle { display: none; margin-left: auto; }
 @media (max-width: 719px) {
-  .menu-toggle { display: inline-flex; }
+  .topbar .menu-toggle { display: inline-flex; }
   .topbar-inner { flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-2); }
   .topnav, .topbar-user { display: none; width: 100%; margin-left: 0; }
   .topbar[data-open='true'] .topnav { display: flex; flex-direction: column; gap: 0; align-self: auto; }
