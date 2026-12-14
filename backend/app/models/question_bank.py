@@ -33,6 +33,9 @@ class TagWeight(str, enum.Enum):
 class Question(Base, UUIDPk):
     __tablename__ = "question"
 
+    institute_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("institute.id"), nullable=True
+    )
     source: Mapped[str] = mapped_column(String, nullable=False)
     image_ref: Mapped[str] = mapped_column(String, nullable=False)
     # Demo-only text rendering path (no image-crop pipeline available this
@@ -45,6 +48,7 @@ class Question(Base, UUIDPk):
     option_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     correct_option: Mapped[int | None] = mapped_column(Integer, nullable=True)
     correct_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    solution_text: Mapped[str | None] = mapped_column(String, nullable=True)
     numeric_tolerance: Mapped[float | None] = mapped_column(Float, nullable=True)
     difficulty_band: Mapped[DifficultyBand] = mapped_column(
         Enum(DifficultyBand, native_enum=False, validate_strings=True), nullable=False

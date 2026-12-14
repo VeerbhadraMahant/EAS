@@ -1,0 +1,53 @@
+{
+  "source_note": "Hand-selected, hand-verified subset of JEE Main 2026 January 22 Shift 1 (data/JEE_Main_mock_paper.pdf). The PDF ships no answer key; every correct_option below was worked out manually for this demo and is NOT an official key. Text-only subset only — questions with figures/tables were skipped since there is no image-crop pipeline in this session. This file is a demo fixture, not the production ingestion path (which is image-crop-only per CLAUDE.md).",
+  "questions": [
+    {
+      "subject": "Mathematics",
+      "source_question_no": 1,
+      "text": "The number of real solutions of the equation x|x+4| + 3|x+2| + 10 = 0 is:",
+      "options": ["1", "2", "3", "4"],
+      "correct_option": 0,
+      "difficulty_band": "medium"
+    },
+    {
+      "subject": "Mathematics",
+      "source_question_no": 14,
+      "text": "If the sum of the first 4 terms of an AP is 6 and the sum of the first 6 terms is 4, then the sum of the first 12 terms of the AP is:",
+      "options": ["-22", "-20", "22", "20"],
+      "correct_option": 0,
+      "difficulty_band": "easy"
+    },
+    {
+      "subject": "Physics",
+      "source_question_no": 1,
+      "text": "A particle is projected at an angle of 60° with the ground. When the projectile makes an angle of 45° with the horizontal, its speed becomes 20 m/s. The initial velocity is:",
+      "options": ["20√2 m/s", "10√2 m/s", "5√5 m/s", "10√5 m/s"],
+      "correct_option": 0,
+      "difficulty_band": "medium"
+    },
+    {
+      "subject": "Physics",
+      "source_question_no": 9,
+      "text": "For an ideal gas in a reversible adiabatic process (Q = 0), volume becomes 8 times and temperature becomes 1/4 times the initial value. Identify the gas:",
+      "options": ["CO2", "O2", "NH3", "He"],
+      "correct_option": 3,
+      "difficulty_band": "medium"
+    },
+    {
+      "subject": "Physics",
+      "source_question_no": 25,
+      "text": "The electric potential is V = 500 volts at the point (10, 20) and the electric field is given by E = 10xîi + 5yĵ N/C. Find the potential at the origin.",
+      "options": ["1000 volt", "2000 volt", "1500 volt", "3000 volt"],
+      "correct_option": 1,
+      "difficulty_band": "hard"
+    },
+    {
+      "subject": "Chemistry",
+      "source_question_no": 2,
+      "text": "Four elements from the second period Boron to Oxygen have IE1 values (in kJ/mol): 1086.5, 800.6, 1313.9, 1402.3. The value of IE1 for Nitrogen is:",
+      "options": ["1086.5", "800.6", "1402.3", "1313.9"],
+      "correct_option": 2,
+      "difficulty_band": "easy"
+    }
+  ]
+}

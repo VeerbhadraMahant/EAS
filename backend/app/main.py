@@ -2,7 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app.api.auth import router as auth_router
 from app.api.student import router as student_router
+from app.api.teacher import router as teacher_router
 from app.core.config import settings
 from app.db import engine
 
@@ -16,7 +18,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 app.include_router(student_router)
+app.include_router(teacher_router)
 
 
 @app.get("/health")
