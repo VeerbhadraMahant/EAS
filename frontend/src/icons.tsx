@@ -1,11 +1,11 @@
-// Hand-authored Heroicons / Lucide style SVGs (24x24, stroke=currentColor, strokeWidth=1.75)
+// Hand-authored Heroicons / Lucide style SVGs (24x24, stroke=currentColor, strokeWidth=1.5)
 import type { SVGProps } from 'react'
 
 const base = {
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.75,
+  strokeWidth: 1.5,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
 }
@@ -300,6 +300,30 @@ export function CalculatorIcon(props: SVGProps<SVGSVGElement>) {
       <line x1="8" y1="6" x2="16" y2="6" />
       <line x1="16" y1="14" x2="16" y2="18" />
       <path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01" />
+    </svg>
+  )
+}
+
+export function MenuIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} className="icon" {...props}>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  )
+}
+
+export function CloseIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} className="icon" {...props}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}
+
+export function LogOutIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} className="icon" {...props}>
+      <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
     </svg>
   )
 }

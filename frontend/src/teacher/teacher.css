@@ -1,0 +1,23 @@
+/* Teacher-only layout helpers. Tokens and components come from src/styles. */
+.t-band { margin-bottom: var(--space-6); padding-inline: var(--space-6); }
+.t-trend-line { fill: none; stroke: var(--teal); stroke-width: 2; }
+.t-trend-dot { fill: var(--ink); }
+.t-trend-grid { stroke: var(--sunk); stroke-width: 1; }
+.t-trend-text { font-family: var(--font-mono); font-size: 10px; fill: var(--ink-soft); }
+.t-band h1 { font-size: clamp(28px, 4vw, var(--text-h1)); }
+.t-band .row-between { align-items: flex-end; }
+.t-excerpt { max-width: 44ch; overflow-wrap: anywhere; }
+.t-links { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.t-opt { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: center; }
+.t-opts { display: grid; gap: var(--space-2); }
+.t-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--ink); background: var(--white); margin-right: var(--space-2); }
+.t-dot-on { background: var(--teal); border-color: var(--teal); }
+.t-code { font-family: var(--font-mono); font-size: var(--text-meta); }
+.t-json { min-height: 220px; font-family: var(--font-mono); font-size: var(--text-meta); }
+.t-trend { width: 100%; max-width: 560px; height: auto; border: var(--border); background: var(--white); }
+.t-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.t-list { list-style: none; margin: 0; padding: 0; border: var(--border); background: var(--white); }
+.t-list > li { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--sunk); display: flex; justify-content: space-between; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+.t-list > li:last-child { border-bottom: 0; }
+.t-qrow-del { white-space: nowrap; }
+@media (max-width: 720px) { .t-excerpt { max-width: 28ch; } }

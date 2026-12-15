@@ -10,8 +10,8 @@ interface State {
   error: Error | null
 }
 
-// Wraps the player. On a crash, remounts from local (Dexie) state rather
-// than white-screening — CLAUDE.md rule 7.
+// Wraps each app and the player. On a crash it shows a recovery screen instead of
+// white-screening; reloading remounts from local (Dexie) state. CLAUDE.md rule 7.
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
 
@@ -28,14 +28,14 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.error) {
       return (
-        <div className="state-screen">
-          <AlertIcon style={{ width: 40, height: 40, color: 'var(--color-destructive)' }} />
+        <div className="state-screen" role="alert">
+          <AlertIcon style={{ width: 40, height: 40 }} />
           <h2>Something went wrong</h2>
-          <p style={{ color: 'var(--color-muted-foreground)', maxWidth: 420 }}>
-            Your answers are saved on this device. Reloading will restore your test exactly where you left off.
+          <p className="meta">
+            Anything you entered in a test is saved on this device. Reloading restores it exactly where you left off.
           </p>
           <pre>{this.state.error.message}</pre>
-          <button className="btn btn-primary" onClick={() => location.reload()}>
+          <button className="btn" onClick={() => location.reload()}>
             Reload
           </button>
         </div>
